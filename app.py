@@ -10,6 +10,20 @@ import matplotlib.pyplot as plt
 model = joblib.load("best_model_car_price.pkl")
 
 # ==============================
+# Load Data untuk Dashboard
+# ==============================
+@st.cache_data
+def load_data():
+    try:
+        df = pd.read_csv("hasil_prediksi.csv")
+        return df
+    except FileNotFoundError:
+        st.warning("File hasil_prediksi.csv tidak ditemukan. Dashboard akan menampilkan data dummy.")
+        return None
+
+dashboard_data = load_data()
+
+# ==============================
 # Page Config
 # ==============================
 st.set_page_config(page_title="Prediksi Mobil Bagus", layout="wide")
@@ -105,38 +119,40 @@ elif menu == "🔍 Prediksi":
 # ==============================
 elif menu == "📊 Dashboard Analitik":
     st.title("📊 Dashboard Analitik")
-    st.write("Analisis distribusi prediksi dan fitur berdasarkan contoh data.")
+    if dashboard_data is not None:
+        st.write("Analisis distribusi prediksi dan fitur dari dataset **hasil_prediksi.csv**.")
 
-    # Contoh Data Dummy untuk Dashboard (bisa diganti upload CSV)
-    sample_data = pd.DataFrame({
-        "make": np.random.choice(["toyota", "honda", "bmw", "audi"], 50),
-        "fuel-type": np.random.choice(["gas", "diesel"], 50),
-        "aspiration": np.random.choice(["std", "turbo"], 50),
-        "horsepower": np.random.randint(50, 250, 50),
-        "peak-rpm": np.random.randint(4000, 6500, 50),
-        "price": np.random.randint(5000, 40000, 50),
-        "year": np.random.randint(1990, 2025, 50)
-    })
-    sample_data["resale_price"] = sample_data["price"] * np.random.uniform(0.5, 0.95, 50)
-    sample_data["price_ratio"] = sample_data["resale_price"] / sample_data["price"]
-    sample_data["depreciation"] = sample_data["price"] - sample_data["resale_price"]
-    sample_data["car_age"] = 2025 - sample_data["year"]
+        # Pastikan kolom prediction ada
+        if "prediction" not in dashboard_data.columns:
+            st.error("Kolom 'prediction' tidak ditemukan dalam file hasil_prediksi.csv.")
+        else:
+            col1, col2 = st.columns(2)
+            with col1:
+                st.subheader("Distribusi Prediksi")
+                pred_counts = dashboard_data["prediction"].value_counts()
+                labels = ["Tidak Bagus", "Bagus"] if len(pred_counts) == 2 else pred_counts.index.astype(str)
+                fig1, ax1 = plt.subplots()
+                ax1.pie(pred_counts, labels=labels, autopct='%1.1f%%', colors=["red", "green"])
+                st.pyplot(fig1)
 
-    preds = model.predict(sample_data)
-    sample_data["prediction"] = preds
+            with col2:
+                st.subheader("Rata-rata Harga per Kategori Prediksi")
+                avg_price = dashboard_data.groupby("prediction")["price"].mean()
+                fig2, ax2 = plt.subplots()
+                ax2.bar(labels, avg_price, color=["red", "green"])
+                ax2.set_ylabel("Harga Rata-rata")
+                st.pyplot(fig2)
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Distribusi Prediksi")
-        pred_counts = pd.Series(preds).value_counts()
-        fig1, ax1 = plt.subplots()
-        ax1.pie(pred_counts, labels=["Tidak Bagus", "Bagus"], autopct='%1.1f%%', colors=["red", "green"])
-        st.pyplot(fig1)
+            # Tambahan: Distribusi Horsepower
+            st.subheader("Distribusi Horsepower per Prediksi")
+            fig3, ax3 = plt.subplots()
+            for pred in dashboard_data["prediction"].unique():
+                subset = dashboard_data[dashboard_data["prediction"] == pred]
+                ax3.hist(subset["horsepower"], bins=10, alpha=0.5, label=f"Prediksi {pred}")
+            ax3.set_xlabel("Horsepower")
+            ax3.set_ylabel("Frekuensi")
+            ax3.legend()
+            st.pyplot(fig3)
 
-    with col2:
-        st.subheader("Rata-rata Harga per Kategori Prediksi")
-        avg_price = sample_data.groupby("prediction")["price"].mean()
-        fig2, ax2 = plt.subplots()
-        ax2.bar(["Tidak Bagus", "Bagus"], avg_price, color=["red", "green"])
-        ax2.set_ylabel("Harga Rata-rata")
-        st.pyplot(fig2)
+    else:
+        st.warning("Data untuk dashboard tidak tersedia. Upload file hasil_prediksi.csv ke project Anda.")
